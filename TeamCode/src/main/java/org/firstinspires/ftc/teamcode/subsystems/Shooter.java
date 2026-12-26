@@ -15,15 +15,18 @@ import org.firstinspires.ftc.teamcode.hardware.RobotConfig;
 public class Shooter {
     public static DcMotorSimple.Direction MOTOR_DIR = DcMotorSimple.Direction.FORWARD;
 
-    // Velocity control (ticks/sec). Flip USE_VELOCITY_PID = false if testing without encoder.
+    // Bare 6000 RPM motor = 28 ticks/rev (do not rely on Control Hub XML motor type)
+    public static final double TICKS_PER_REV = 28.0;
+
+    // Velocity control in RPM. Flip USE_VELOCITY_PID = false if testing without encoder.
     public static boolean USE_VELOCITY_PID = true;
-    public static double TARGET_VELOCITY_TPS = 1500.0;
-    public static double VELOCITY_TOLERANCE_TPS = 75.0;
+    public static double TARGET_RPM = 3200.0;
+    public static double RPM_TOLERANCE = 150.0;
     public static double OPEN_LOOP_POWER = 0.80;
 
     // Gate servo positions (tune on robot: 0.0 to 1.0)
     public static double GATE_CLOSED = 0.0;
-    public static double GATE_OPEN   = 0.5;
+    public static double GATE_OPEN   = 0.65;
 
     private final DcMotorEx motor;
     private final Servo gate;
@@ -65,7 +68,7 @@ public class Shooter {
 
         if (enabled) {
             if (USE_VELOCITY_PID) {
-                motor.setVelocity(TARGET_VELOCITY_TPS);
+                motor.setVelocity(rpmToTps(TARGET_RPM));
             } else {
                 motor.setPower(OPEN_LOOP_POWER);
             }
@@ -85,11 +88,23 @@ public class Shooter {
     public boolean isReady() {
         if (!enabled) return false;
         if (!USE_VELOCITY_PID) return true;
-        return Math.abs(lastVelocity - TARGET_VELOCITY_TPS) <= VELOCITY_TOLERANCE_TPS;
+        return Math.abs(getRpm() - TARGET_RPM) <= RPM_TOLERANCE;
     }
 
     public double getVelocity() {
         return lastVelocity;
+    }
+
+    public double getRpm() {
+        return (lastVelocity / TICKS_PER_REV) * 60.0;
+    }
+
+    public double getTargetRpm() {
+        return TARGET_RPM;
+    }
+
+    private static double rpmToTps(double rpm) {
+        return (rpm / 60.0) * TICKS_PER_REV;
     }
 
     public void stop() {

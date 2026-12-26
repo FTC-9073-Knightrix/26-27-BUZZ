@@ -24,7 +24,6 @@ public final class RobotConfig {
     public static final String MOTOR_3 = "motor3";
     public static final String MOTOR_4 = "motor4";
 
-    // --- Logical drivetrain mapping (TODO: update after running MotorIdTest) ---
     public static final String FRONT_LEFT  = MOTOR_4;
     //motor4
     public static final String FRONT_RIGHT = MOTOR_2;

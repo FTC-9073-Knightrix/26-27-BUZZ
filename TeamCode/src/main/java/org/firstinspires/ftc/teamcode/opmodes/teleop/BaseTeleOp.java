@@ -23,8 +23,9 @@ import java.util.List;
  *   LB (tap)     : Toggle Aim to alliance hive
  *   Y  (tap)     : Toggle Shooter flywheel ON/OFF
  *   RT (hold)    : Fire (opens gate + feeds once shooter is at speed)
- *   LT (hold)    : Intake / transfer
- *   RB (hold)    : Eject + deploy flower descore
+ *   LT (tap)     : Toggle intake / transfer ON/OFF
+ *   RB (hold)    : Eject (reverse intake, also turns intake toggle off)
+ *   B  (tap)     : Toggle flower descore
  *   D-Pad Down   : Zero Pinpoint pose to (0, 0, 0 deg)
  */
 public abstract class BaseTeleOp extends OpMode {
@@ -40,8 +41,12 @@ public abstract class BaseTeleOp extends OpMode {
     private IntakeAndDescore intake;
 
     private boolean aimEnabled = false;
+    private double aimRefHeading = 0.0;
+    private boolean intakeEnabled = false;
     private boolean prevLB = false;
+    private boolean prevLT = false;
     private boolean prevY = false;
+    private boolean prevB = false;
     private boolean prevDpadDown = false;
     private boolean wasShooterReady = false;
 
@@ -60,7 +65,7 @@ public abstract class BaseTeleOp extends OpMode {
         intake = new IntakeAndDescore(hardwareMap);
 
         telemetry.addData("Alliance", "%s  Hive=(%.1f, %.1f)", alliance, alliance.hiveX, alliance.hiveY);
-        telemetry.addLine("LB: Aim | Y: Shooter | RT: Fire | LT: Intake | RB: Eject+Flower");
+        telemetry.addLine("LB: Aim | Y: Shooter | RT: Fire | LT: Intake | RB: Eject | B: Flower");
     }
 
     @Override
@@ -72,7 +77,10 @@ public abstract class BaseTeleOp extends OpMode {
         // --- Edge-triggered toggles ---
         if (gamepad1.left_bumper && !prevLB) {
             aimEnabled = !aimEnabled;
-            if (aimEnabled) aimController.reset();
+            if (aimEnabled) {
+                aimRefHeading = pose.heading();
+                aimController.reset();
+            }
         }
         prevLB = gamepad1.left_bumper;
 
@@ -81,8 +89,20 @@ public abstract class BaseTeleOp extends OpMode {
         }
         prevY = gamepad1.y;
 
+        if (gamepad1.b && !prevB) {
+            intake.toggleFlower();
+        }
+        prevB = gamepad1.b;
+
+        boolean ltPressed = gamepad1.left_trigger > TRIGGER_THRESHOLD;
+        if (ltPressed && !prevLT) {
+            intakeEnabled = !intakeEnabled;
+        }
+        prevLT = ltPressed;
+
         if (gamepad1.dpad_down && !prevDpadDown) {
             localizer.setPose(Pose.zero());
+            aimRefHeading = 0.0;
             aimController.reset();
         }
         prevDpadDown = gamepad1.dpad_down;
@@ -94,7 +114,16 @@ public abstract class BaseTeleOp extends OpMode {
 
         if (aimEnabled) {
             double aimTurn = aimController.calculate(pose, alliance);
-            drive.driveWithAim(-forward, -strafe, aimTurn, false);
+            // Rotate left-stick vector by -(heading - aimRefHeading) so translation
+            // stays in a straight line while the chassis rotates in place to stay aimed.
+            double dTheta = pose.heading() - aimRefHeading;
+            double cos = Math.cos(dTheta);
+            double sin = Math.sin(dTheta);
+            double refX = -forward;
+            double refY = strafe;
+            double robotFwd   =  refX * cos + refY * sin;
+            double robotRight = -(-refX * sin + refY * cos);
+            drive.driveWithAim(robotFwd, robotRight, aimTurn, false);
         } else {
             drive.drive(forward, strafe, turn, false);
         }
@@ -109,18 +138,17 @@ public abstract class BaseTeleOp extends OpMode {
         }
         wasShooterReady = readyNow;
 
-        // --- Intake + Flower Descore ---
-        boolean wantIntake = gamepad1.left_trigger > TRIGGER_THRESHOLD;
-        boolean wantEjectAndFlower = gamepad1.right_bumper;
+        // --- Intake ---
+        boolean wantEject = gamepad1.right_bumper;
 
-        if (wantEjectAndFlower) {
+        if (wantEject) {
+            intakeEnabled = false; // don't suck ball back in right after unjamming
             intake.eject();
-        } else if (wantIntake || firing) {
+        } else if (intakeEnabled || firing) {
             intake.intake();
         } else {
             intake.stopIntake();
         }
-        intake.setFlowerDeployed(wantEjectAndFlower);
 
         // --- Telemetry ---
         telemetry.addData("Pose", "x=%.1f  y=%.1f  hdg=%.1f deg",
@@ -128,9 +156,11 @@ public abstract class BaseTeleOp extends OpMode {
         telemetry.addData("Aim", aimEnabled
                 ? String.format("ON | err=%.1f deg | aimed=%b", aimController.getErrorDegrees(), aimController.isAimed())
                 : "OFF");
-        telemetry.addData("Shooter", "%s | vel=%.0f/%.0f tps | ready=%b | firing=%b",
+        telemetry.addData("Shooter", "%s | %.0f/%.0f RPM (%.0f tps) | ready=%b | firing=%b",
                 shooter.isEnabled() ? "ON" : "OFF",
-                shooter.getVelocity(), Shooter.TARGET_VELOCITY_TPS, readyNow, firing);
+                shooter.getRpm(), shooter.getTargetRpm(), shooter.getVelocity(), readyNow, firing);
+        telemetry.addData("Intake", wantEject ? "EJECT" : (intakeEnabled || firing ? "ON" : "OFF"));
+        telemetry.addData("Flower", intake.isFlowerDeployed() ? "DEPLOYED" : "STOWED");
         telemetry.addData("Battery", "%.2f V", drive.getBatteryVoltage());
     }
 

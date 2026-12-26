@@ -19,10 +19,11 @@ public class AimController {
     //   90.0  = shooter shoots out the LEFT, -90.0 = RIGHT
     public static double SHOOTER_HEADING_OFFSET_DEG = 180.0;
 
-    // PD + static friction gains (tune on the robot)
-    public static double kP = 0.85;   // power per radian of heading error
-    public static double kD = 0.06;   // damping on angular velocity (rad/s)
-    public static double kS = 0.05;   // minimum power to overcome static friction
+    // Measured by Pedro ForesightTuner (heading kP + linear/quadratic braking curve)
+    public static double kP = 0.79007;
+    public static double BRAKE_LINEAR = 0.04616;
+    public static double BRAKE_QUAD   = 0.00540;
+    public static double kS = 0.05; // minimum power to overcome static friction
 
     public static double MAX_TURN_POWER = 0.85;
     public static double AIM_TOLERANCE_DEG = 2.5;
@@ -87,8 +88,13 @@ public class AimController {
             return 0.0;
         }
 
+        // Predict where heading will coast to using measured braking curve (linear*v + quad*v*|v|)
+        double brakingLeadRad = BRAKE_LINEAR * filteredHeadingVel
+                + BRAKE_QUAD * filteredHeadingVel * Math.abs(filteredHeadingVel);
+        double predictedErrorRad = errorRad - brakingLeadRad;
+
         // Positive errorRad = need to turn CCW (+heading).
-        double ccwOutput = kP * errorRad - kD * filteredHeadingVel + Math.copySign(kS, errorRad);
+        double ccwOutput = kP * predictedErrorRad + Math.copySign(kS, predictedErrorRad);
         ccwOutput = Range.clip(ccwOutput, -MAX_TURN_POWER, MAX_TURN_POWER);
 
         // Negate because MecanumDrive positive turn = CW (opposite of +heading CCW).

@@ -12,13 +12,13 @@ import org.firstinspires.ftc.teamcode.hardware.RobotConfig;
  * Combined intake/transfer motor + flower descore servo.
  */
 public class IntakeAndDescore {
-    public static DcMotorSimple.Direction INTAKE_DIR = DcMotorSimple.Direction.FORWARD;
+    public static DcMotorSimple.Direction INTAKE_DIR = DcMotorSimple.Direction.REVERSE;
     public static double INTAKE_POWER = 1.0;
     public static double EJECT_POWER  = -1.0;
 
-    // Flower descore servo positions (tune on robot: 0.0 to 1.0)
+    // Flower descore servo positions (programmed to physical extremes: 0.0 to 1.0)
     public static double FLOWER_STOWED   = 0.0;
-    public static double FLOWER_DEPLOYED = 0.5;
+    public static double FLOWER_DEPLOYED = 1.0;
 
     private final DcMotorEx intake;
     private final Servo flower;
@@ -60,6 +60,14 @@ public class IntakeAndDescore {
             flower.setPosition(deploy ? FLOWER_DEPLOYED : FLOWER_STOWED);
             flowerDeployed = deploy;
         }
+    }
+
+    public void toggleFlower() {
+        setFlowerDeployed(!flowerDeployed);
+    }
+
+    public boolean isFlowerDeployed() {
+        return flowerDeployed;
     }
 
     public void stop() {
